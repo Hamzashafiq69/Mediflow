@@ -1,0 +1,424 @@
+You are a senior data engineer and backend architect. Build me a COMPLETE, PRODUCTION-LIKE portfolio project called "MediFlow — Hospital Operations & Patient Analytics System". This project is for my Master's admission in Germany and must demonstrate strong real-world skills in PostgreSQL, Python, and Business Intelligence. Make it clean, realistic, slightly complex, and well-structured.
+
+===========================================
+PROJECT STRUCTURE
+===========================================
+
+mediflow/
+├── sql/
+│   ├── schema.sql
+│   ├── seed.sql
+│   ├── queries.sql
+│   └── advanced.sql
+├── python/
+│   ├── db/
+│   │   ├── __init__.py
+│   │   └── connection.py
+│   ├── data_loader.py
+│   ├── analytics.py
+│   ├── dashboard.py
+│   └── api.py
+├── config/
+│   └── config.py
+├── logs/
+│   └── .gitkeep
+├── assets/
+│   └── logo.png  (placeholder reference only)
+├── .env.example
+├── requirements.txt
+└── README.md
+
+===========================================
+DATABASE LAYER (PostgreSQL)
+===========================================
+
+-------------------------------------------
+FILE: sql/schema.sql
+-------------------------------------------
+
+Design a fully normalized (3NF) PostgreSQL schema for a multi-department hospital system with the following tables:
+
+1. departments
+   - department_id (PK, SERIAL)
+   - name (VARCHAR, NOT NULL, UNIQUE) — e.g. Cardiology, Neurology, Orthopedics
+   - floor_number (INT)
+   - head_doctor_id (FK to doctors, nullable, set after insert)
+   - created_at (TIMESTAMP DEFAULT NOW())
+
+2. doctors
+   - doctor_id (PK, SERIAL)
+   - first_name, last_name (VARCHAR NOT NULL)
+   - specialization (VARCHAR)
+   - department_id (FK to departments)
+   - email (VARCHAR UNIQUE)
+   - phone (VARCHAR)
+   - hire_date (DATE)
+   - salary (NUMERIC(10,2))
+   - is_active (BOOLEAN DEFAULT TRUE)
+
+3. patients
+   - patient_id (PK, SERIAL)
+   - first_name, last_name (VARCHAR NOT NULL)
+   - date_of_birth (DATE)
+   - gender (VARCHAR CHECK IN male, female, other)
+   - email (VARCHAR UNIQUE)
+   - phone (VARCHAR)
+   - address (TEXT)
+   - blood_type (VARCHAR)
+   - registered_at (TIMESTAMP DEFAULT NOW())
+   - is_active (BOOLEAN DEFAULT TRUE)
+
+4. appointments
+   - appointment_id (PK, SERIAL)
+   - patient_id (FK to patients)
+   - doctor_id (FK to doctors)
+   - department_id (FK to departments)
+   - scheduled_at (TIMESTAMP NOT NULL)
+   - status (VARCHAR CHECK IN scheduled, completed, cancelled, no_show)
+   - reason (TEXT)
+   - notes (TEXT)
+   - created_at (TIMESTAMP DEFAULT NOW())
+
+5. medical_records
+   - record_id (PK, SERIAL)
+   - patient_id (FK to patients)
+   - doctor_id (FK to doctors)
+   - appointment_id (FK to appointments, UNIQUE)
+   - diagnosis (TEXT NOT NULL)
+   - treatment_plan (TEXT)
+   - follow_up_date (DATE)
+   - created_at (TIMESTAMP DEFAULT NOW())
+
+6. medications
+   - medication_id (PK, SERIAL)
+   - name (VARCHAR NOT NULL UNIQUE)
+   - category (VARCHAR) — e.g. Antibiotic, Analgesic, Cardiac
+   - unit_price (NUMERIC(8,2))
+   - stock_quantity (INT DEFAULT 0)
+   - manufacturer (VARCHAR)
+
+7. prescriptions
+   - prescription_id (PK, SERIAL)
+   - record_id (FK to medical_records)
+   - medication_id (FK to medications)
+   - dosage (VARCHAR)
+   - duration_days (INT)
+   - quantity_prescribed (INT)
+   - prescribed_at (TIMESTAMP DEFAULT NOW())
+
+8. billing
+   - bill_id (PK, SERIAL)
+   - patient_id (FK to patients)
+   - appointment_id (FK to appointments, UNIQUE)
+   - consultation_fee (NUMERIC(10,2))
+   - medication_cost (NUMERIC(10,2))
+   - lab_cost (NUMERIC(10,2))
+   - total_amount (NUMERIC(10,2) GENERATED ALWAYS AS (consultation_fee + medication_cost + lab_cost) STORED)
+   - payment_status (VARCHAR CHECK IN paid, pending, insurance, waived)
+   - payment_method (VARCHAR CHECK IN cash, card, insurance, online)
+   - billed_at (TIMESTAMP DEFAULT NOW())
+
+9. lab_tests
+   - test_id (PK, SERIAL)
+   - record_id (FK to medical_records)
+   - test_name (VARCHAR NOT NULL)
+   - test_cost (NUMERIC(8,2))
+   - result (TEXT)
+   - tested_at (TIMESTAMP)
+   - status (VARCHAR CHECK IN pending, completed, reviewed)
+
+10. inventory
+    - inventory_id (PK, SERIAL)
+    - medication_id (FK to medications, UNIQUE)
+    - reorder_level (INT DEFAULT 50)
+    - last_restocked_at (TIMESTAMP)
+    - supplier_name (VARCHAR)
+
+Add proper:
+- PRIMARY KEYS on all tables
+- FOREIGN KEYS with ON DELETE appropriate actions
+- CHECK constraints
+- NOT NULL constraints
+- INDEXES on: patient_id, doctor_id, department_id, scheduled_at, payment_status, billed_at, appointment status
+- A composite index on (doctor_id, scheduled_at) for workload queries
+- A composite index on (patient_id, billed_at) for billing history queries
+- Add comments above each table explaining its purpose
+
+-------------------------------------------
+FILE: sql/seed.sql
+-------------------------------------------
+
+Insert realistic sample data:
+- 6 departments (Cardiology, Neurology, Orthopedics, Pediatrics, Oncology, General Medicine)
+- 18 doctors (3 per department), with realistic Pakistani and international names, salaries between 80,000 and 250,000
+- 80 patients with realistic varied demographics, blood types, registration dates spread across 2022–2024
+- 150 appointments spread across 2022–2024, mix of statuses
+- 110 medical_records linked to completed appointments
+- 20 medications with realistic names, categories, prices
+- 130 prescriptions
+- 150 billing records with varied payment methods and statuses
+- 25 lab_tests
+- 20 inventory records
+
+After inserting doctors, update departments.head_doctor_id to assign a head doctor per department.
+Use realistic data — real medication names, real diagnoses, real doctor specializations. Diverse, realistic names only.
+
+-------------------------------------------
+FILE: sql/queries.sql
+-------------------------------------------
+
+Write 12 complex SQL queries with comments explaining each:
+
+1. Top 5 doctors by completed appointments (with department name)
+2. Monthly revenue trend for the last 12 months using DATE_TRUNC
+3. Patient lifetime value — total billed per patient, ranked
+4. Department revenue comparison — total revenue per department
+5. Doctor workload analysis — appointments per doctor per month using window functions
+6. Patient retention — patients who returned more than once, with visit count and gap between visits
+7. Most prescribed medications — top 10 with total quantity and revenue generated
+8. Appointment no-show and cancellation rate per doctor
+9. Average consultation fee, medication cost, lab cost per department
+10. Patients with pending bills older than 30 days
+11. Rolling 3-month revenue per department using window functions
+12. Top diagnoses by frequency and associated average treatment cost
+
+-------------------------------------------
+FILE: sql/advanced.sql
+-------------------------------------------
+
+1. Stored Procedure: generate_monthly_report(year INT, month INT)
+   - Returns a summary table: department name, total appointments, completed, total revenue, avg bill
+   - Use a CTE inside — RETURNS TABLE
+
+2. Stored Function: get_patient_summary(p_id INT)
+   - Returns a JSON object with: full name, total visits, total billed, list of diagnoses, list of medications
+   - Use json_build_object and json_agg — RETURNS JSON
+
+3. Optimized Query with EXPLAIN ANALYZE comment block:
+   - Patients with more than 2 appointments in the last 6 months AND a pending bill
+   - Comment block explaining: which indexes are hit, why it is fast, what happens without indexes
+
+4. Detailed index usage explanation as a SQL comment block covering every index in schema.sql
+
+===========================================
+PYTHON LAYER
+===========================================
+
+-------------------------------------------
+FILE: config/config.py
+-------------------------------------------
+
+- Load all config from .env using python-dotenv
+- Expose: DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD, LOG_LEVEL, APP_ENV
+- Include a validate() function that raises on missing required vars
+
+-------------------------------------------
+FILE: .env.example
+-------------------------------------------
+
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=mediflow
+DB_USER=postgres
+DB_PASSWORD=yourpassword
+LOG_LEVEL=INFO
+APP_ENV=development
+
+-------------------------------------------
+FILE: python/db/connection.py
+-------------------------------------------
+
+- Use SQLAlchemy with connection pooling (pool_size=5, max_overflow=10)
+- Also provide raw psycopg2 connection for executing .sql files
+- Include get_engine(), get_connection(), test_connection()
+- Proper error handling and logging throughout
+
+-------------------------------------------
+FILE: python/data_loader.py
+-------------------------------------------
+
+- Reads and executes sql/schema.sql then sql/seed.sql in order
+- Uses psycopg2 to run raw SQL files
+- Logs each step with timestamps
+- Catches and logs SQL errors without crashing
+- Prints success/failure summary at end
+- Add a --reset flag that drops and recreates the DB before loading
+
+-------------------------------------------
+FILE: python/analytics.py
+-------------------------------------------
+
+Implement these functions using SQLAlchemy + Pandas, returning DataFrames:
+
+1. get_monthly_revenue_trend()
+2. get_top_doctors_by_appointments()
+3. get_department_revenue()
+4. get_patient_lifetime_value()
+5. get_most_prescribed_medications()
+6. get_overdue_billing()
+7. get_doctor_noshow_rate()
+8. get_billing_status_breakdown()
+9. get_appointment_status_breakdown()
+10. get_top_diagnoses()
+
+Each function must:
+- Return a clean Pandas DataFrame
+- Log start time, row count, and completion time
+- Handle exceptions gracefully and return an empty DataFrame on error
+
+-------------------------------------------
+FILE: python/dashboard.py
+-------------------------------------------
+
+THIS IS THE MOST IMPORTANT FILE. Build a stunning, professional, browser-based visual dashboard using Streamlit and Plotly.
+
+The dashboard must have:
+
+SIDEBAR:
+- Hospital logo placeholder (use st.image with a placeholder or emoji header)
+- Title: "MediFlow Analytics"
+- Navigation radio buttons: Overview, Doctor Performance, Patient Analytics, Department Analysis, Billing & Finance, Medications & Inventory
+- A "Refresh Data" button
+- Footer: "MediFlow v1.0 | Built with Python & PostgreSQL"
+
+PAGE: Overview
+- 4 KPI metric cards in a row using st.metric():
+  * Total Revenue (with delta vs previous month)
+  * Total Appointments (with delta)
+  * Active Patients (with delta)
+  * Overdue Bills count (with delta, show in red)
+- Full-width Plotly line chart: Monthly Revenue Trend (12 months), smooth curve, teal color (#1D9E75), with area fill
+- Two columns below:
+  * Left: Plotly horizontal bar chart — Top 5 Doctors by Appointments (green gradient bars)
+  * Right: Plotly donut chart — Billing Status Breakdown (paid/pending/insurance/waived)
+
+PAGE: Doctor Performance
+- Plotly grouped bar chart: Appointments per doctor, colored by department
+- Plotly scatter plot: Doctor no-show rate vs total appointments (bubble size = salary)
+- A styled st.dataframe table showing doctor details with conditional formatting (highlight top performers in green)
+
+PAGE: Patient Analytics
+- Plotly bar chart: Patient Lifetime Value — top 15 patients
+- Plotly histogram: Distribution of patient ages
+- Plotly line chart: New patient registrations per month over time
+- st.dataframe: Overdue billing table with red highlighting for overdue > 60 days
+
+PAGE: Department Analysis
+- Plotly pie chart: Revenue share by department (use a colorful palette)
+- Plotly grouped bar chart: Avg consultation fee vs medication cost vs lab cost per department (3 grouped bars)
+- Plotly heatmap: Appointment volume by department and month
+
+PAGE: Billing & Finance
+- 3 KPI cards: Total Billed, Total Collected, Total Pending
+- Plotly bar chart: Monthly revenue broken down by payment method (stacked bars)
+- Plotly funnel chart: Appointments → Completed → Billed → Paid conversion funnel
+- Plotly scatter chart: Bill amount distribution over time
+
+PAGE: Medications & Inventory
+- Plotly horizontal bar chart: Top 10 most prescribed medications
+- Plotly bar chart: Revenue generated per medication category
+- Plotly gauge chart or indicator: Low stock medications (stock < reorder level) count
+- st.dataframe: Full inventory table with conditional row coloring (red = below reorder level)
+
+DESIGN REQUIREMENTS:
+- Use st.set_page_config with layout="wide", page_title="MediFlow", page_icon="🏥"
+- Custom CSS injected via st.markdown with unsafe_allow_html=True:
+  * Use a clean white background with subtle card shadows
+  * Style metric cards with a light green accent border on the left
+  * Use consistent font sizes and spacing
+  * Style the sidebar with a dark green background (#085041) and white text
+  * Make the header area of each page have a colored banner with the page title
+- All Plotly charts must use a consistent color theme:
+  * Primary: #1D9E75 (teal green)
+  * Secondary: #5DCAA5 (light teal)
+  * Accent: #EF9F27 (amber)
+  * Danger: #D85A30 (coral red)
+  * Chart background: transparent
+  * Font: same as Streamlit default
+  * No chart borders — clean and minimal
+- Add st.spinner() while data loads
+- Add st.cache_data decorators on all analytics functions for performance
+- Handle empty DataFrames gracefully — show st.warning instead of crashing
+
+-------------------------------------------
+FILE: python/api.py
+-------------------------------------------
+
+Build a FastAPI application:
+
+GET /health
+GET /revenue/monthly
+GET /doctors/top
+GET /departments/revenue
+GET /patients/lifetime-value
+GET /billing/overdue
+GET /medications/top
+GET /report/summary
+
+- Use SQLAlchemy sessions
+- Add Pydantic response models
+- Add CORS middleware
+- Add request logging middleware (method, path, response time)
+- Startup event tests DB connection
+- Return proper HTTP error codes
+
+-------------------------------------------
+FILE: requirements.txt
+-------------------------------------------
+
+sqlalchemy>=2.0
+psycopg2-binary>=2.9
+python-dotenv>=1.0
+fastapi>=0.110
+uvicorn>=0.29
+pandas>=2.0
+plotly>=5.20
+streamlit>=1.33
+tabulate>=0.9
+rich>=13.0
+pydantic>=2.0
+
+===========================================
+README.md
+===========================================
+
+Write a professional, detailed README.md with:
+
+1. Project title with emoji and badges (Python, PostgreSQL, Streamlit, FastAPI)
+2. Project overview — what MediFlow is, what problem it solves
+3. Screenshot section — add a placeholder note saying "Dashboard Screenshot Here"
+4. Tech stack table
+5. Architecture diagram in ASCII art:
+   PostgreSQL → SQLAlchemy → analytics.py → Streamlit Dashboard (Browser)
+                                           → FastAPI REST API
+6. Database schema — all 10 tables described with ASCII ERD
+7. Full project folder tree with one-line description per file
+8. Setup instructions step by step:
+   a. Prerequisites
+   b. Clone and virtualenv
+   c. Install requirements
+   d. Configure .env
+   e. Create PostgreSQL database
+   f. Run data_loader.py
+   g. Run dashboard: streamlit run python/dashboard.py
+   h. Run API: uvicorn python.api:app --reload
+   i. Open browser at localhost:8501 for dashboard
+9. Example outputs — sample terminal output for data_loader and analytics
+10. API documentation — all endpoints with sample JSON
+11. Business insights explained per analytics query
+12. Future improvements (5+ ideas)
+13. Author section
+
+===========================================
+FINAL INSTRUCTIONS
+===========================================
+
+- Every file must be complete. No placeholder comments like "add logic here".
+- Every SQL query must be functional and correct PostgreSQL 14+ syntax.
+- Every Python function must be fully implemented.
+- The Streamlit dashboard must be visually impressive — classy, clean, dark sidebar, colorful charts.
+- Use proper Python logging throughout, not just print statements.
+- All code must follow PEP8 style.
+- The project must run locally with zero modifications beyond setting the .env file.
+- The dashboard must open in the browser at localhost:8501 and look like a real hospital BI tool.
+- This is for a Master's admission in Germany — make it impressive, realistic, and production-grade.
